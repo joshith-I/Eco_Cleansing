@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feedback Module</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <div class="bg-white p-8 rounded-2xl shadow-lg w-full max-w-md">
+        <h2 class="text-2xl font-bold text-gray-800 mb-2">We value your feedback!</h2>
+        <p class="text-gray-600 mb-6">How was your experience using our service?</p>
+
+        <div class="flex items-center space-x-2 mb-6" id="star-container">
+            <button class="star text-3xl text-gray-300 hover:text-yellow-400 transition-colors" data-value="1"><i class="fa-solid fa-star"></i></button>
+            <button class="star text-3xl text-gray-300 hover:text-yellow-400 transition-colors" data-value="2"><i class="fa-solid fa-star"></i></button>
+            <button class="star text-3xl text-gray-300 hover:text-yellow-400 transition-colors" data-value="3"><i class="fa-solid fa-star"></i></button>
+            <button class="star text-3xl text-gray-300 hover:text-yellow-400 transition-colors" data-value="4"><i class="fa-solid fa-star"></i></button>
+            <button class="star text-3xl text-gray-300 hover:text-yellow-400 transition-colors" data-value="5"><i class="fa-solid fa-star"></i></button>
+        </div>
+
+        <textarea id="feedback-text" rows="4"
+            class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none mb-4"
+            placeholder="Tell us more..."></textarea>
+
+        <button id="submit-btn"
+            class="w-full bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 transition-colors">
+            Send Feedback
+        </button>
+
+        <p id="success-msg" class="hidden text-green-600 text-center mt-4 font-medium">
+            Thank you! Your feedback has been sent.
+        </p>
+    </div>
+
+    <script>
+        const stars = document.querySelectorAll('.star');
+        const submitBtn = document.getElementById('submit-btn');
+        const feedbackText = document.getElementById('feedback-text');
+        const successMsg = document.getElementById('success-msg');
+
+        let selectedRating = 0;
+
+        // Handle Star Clicks
+        stars.forEach(star => {
+            star.addEventListener('click', () => {
+                selectedRating = parseInt(star.getAttribute('data-value'));
+                updateStars(selectedRating);
+            });
+        });
+
+        // Function to color the stars
+        function updateStars(rating) {
+            stars.forEach(star => {
+                if (parseInt(star.getAttribute('data-value')) <= rating) {
+                    star.classList.replace('text-gray-300', 'text-yellow-400');
+                } else {
+                    star.classList.replace('text-yellow-400', 'text-gray-300');
+                }
+            });
+        }
+
+        // Handle Submission
+        submitBtn.addEventListener('click', () => {
+            const message = feedbackText.value;
+
+            if (selectedRating === 0) {
+                alert("Please select a star rating!");
+                return;
+            }
+
+            // ✅ Send data to Django backend
+            fetch('/api/submit-feedback/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')  // Django CSRF protection
+                },
+                body: JSON.stringify({
+                    rating: selectedRating,
+                    comment: message
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // UI Feedback for user
+                    submitBtn.classList.add('hidden');
+                    feedbackText.classList.add('hidden');
+                    document.getElementById('star-container').classList.add('opacity-50', 'pointer-events-none');
+                    successMsg.classList.remove('hidden');
+                } else {
+                    alert("Something went wrong. Please try again.");
+                }
+            })
+            .catch(error => {
+                console.error("Error:", error);
+                alert("Failed to send feedback. Please check your connection.");
+            });
+        });
+
+        // Helper: get Django CSRF token from cookie
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    cookie = cookie.trim();
+                    if (cookie.startsWith(name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+    </script>
+</body>
+</html>

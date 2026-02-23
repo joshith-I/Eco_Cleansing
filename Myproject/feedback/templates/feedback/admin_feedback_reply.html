@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Feedback Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="bg-white shadow-sm border-b px-8 py-4 flex justify-between items-center">
+        <h1 class="text-xl font-bold text-slate-800">Admin Feedback Panel</h1>
+        <div class="flex items-center space-x-4">
+            <span class="text-sm text-gray-500">Welcome, Admin</span>
+            <div class="w-8 h-8 bg-blue-500 rounded-full"></div>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto p-6">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-sm text-gray-500 uppercase font-bold">Total Feedbacks</p>
+                <p class="text-3xl font-black text-slate-800" id="total-count">--</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-sm text-gray-500 uppercase font-bold">Average Rating</p>
+                <p class="text-3xl font-black text-yellow-500" id="avg-rating">-- <span class="text-sm text-gray-400">/ 5</span></p>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-sm text-gray-500 uppercase font-bold">Pending Replies</p>
+                <p class="text-3xl font-black text-red-500" id="pending-count">--</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 border-b bg-slate-50 flex justify-between items-center">
+                <h3 class="font-bold text-slate-700">Recent Submissions</h3>
+            </div>
+
+            <div class="divide-y divide-slate-100" id="feedback-list">
+                <p class="p-6 text-gray-400 text-center">Loading feedback...</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // ✅ Load feedbacks from Django backend when page opens
+        function loadFeedbacks() {
+            fetch('/api/get-feedbacks/')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('total-count').textContent = data.total;
+                    document.getElementById('avg-rating').innerHTML = data.average + ' <span class="text-sm text-gray-400">/ 5</span>';
+                    document.getElementById('pending-count').textContent = data.pending;
+
+                    const list = document.getElementById('feedback-list');
+                    list.innerHTML = '';
+
+                    if (data.feedbacks.length === 0) {
+                        list.innerHTML = '<p class="p-6 text-gray-400 text-center">No feedbacks yet.</p>';
+                        return;
+                    }
+
+                    data.feedbacks.forEach(fb => {
+                        list.innerHTML += createFeedbackCard(fb);
+                    });
+                })
+                .catch(err => {
+                    console.error("Error loading feedbacks:", err);
+                    document.getElementById('feedback-list').innerHTML =
+                        '<p class="p-6 text-red-400 text-center">Failed to load feedbacks.</p>';
+                });
+        }
+
+        // Build star icons based on rating number
+        function renderStars(rating) {
+            let stars = '';
+            for (let i = 1; i <= 5; i++) {
+                stars += `<i class="fa-solid fa-star ${i <= rating ? 'text-yellow-400' : 'text-gray-300'}"></i>`;
+            }
+            return stars;
+        }
+
+        // Build a feedback card HTML
+        function createFeedbackCard(fb) {
+            const replied = fb.replied;
+            return `
+            <div class="p-6 hover:bg-slate-50 transition-colors" id="card-${fb.id}">
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                        <span class="font-bold text-slate-900 text-lg">User #${fb.id}</span>
+                        <span class="ml-3 text-xs px-2 py-1 rounded-full font-medium status-badge
+                            ${replied ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'}">
+                            ${replied ? 'Replied' : 'Pending Reply'}
+                        </span>
+                    </div>
+                    <span class="text-sm text-gray-400">${fb.created_at}</span>
+                </div>
+
+                <div class="flex text-sm mb-3">
+                    ${renderStars(fb.rating)}
+                    <span class="ml-2 text-gray-600 text-xs">(${fb.rating})</span>
+                </div>
+
+                <p class="text-gray-700 mb-4 leading-relaxed">${fb.comment || '<em class="text-gray-400">No comment</em>'}</p>
+
+                ${replied ? `
+                    <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-700">
+                        <strong>Your Reply:</strong> ${fb.reply}
+                    </div>
+                ` : `
+                    <div class="flex flex-col space-y-3">
+                        <textarea id="reply-${fb.id}" class="w-full p-3 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none"
+                                  placeholder="Type your reply here..."></textarea>
+                        <div class="flex space-x-2">
+                            <button onclick="sendReply(${fb.id})" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-black transition">
+                                Send Reply
+                            </button>
+                            <button class="text-slate-500 border border-slate-200 px-4 py-2 rounded-lg text-sm font-medium hover:bg-white transition">
+                                Dismiss
+                            </button>
+                        </div>
+                    </div>
+                `}
+            </div>`;
+        }
+
+        // ✅ Send reply to Django backend
+        function sendReply(feedbackId) {
+            const textarea = document.getElementById(`reply-${feedbackId}`);
+            const replyText = textarea.value.trim();
+
+            if (replyText === "") {
+                alert("Please write a message before replying.");
+                return;
+            }
+
+            fetch('/api/reply-feedback/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    feedback_id: feedbackId,
+                    reply: replyText
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Update UI without full reload
+                    const card = document.getElementById(`card-${feedbackId}`);
+                    const badge = card.querySelector('.status-badge');
+                    badge.className = 'ml-3 text-xs px-2 py-1 rounded-full font-medium status-badge bg-blue-100 text-blue-700';
+                    badge.textContent = 'Replied';
+
+                    const replySection = textarea.closest('.flex.flex-col');
+                    replySection.innerHTML = `
+                        <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-700">
+                            <strong>Your Reply:</strong> ${replyText}
+                        </div>`;
+
+                    // Update pending count
+                    const pending = document.getElementById('pending-count');
+                    pending.textContent = Math.max(0, parseInt(pending.textContent) - 1);
+                } else {
+                    alert("Failed to send reply. Try again.");
+                }
+            })
+            .catch(err => {
+                console.error("Error:", err);
+                alert("Network error. Please check your connection.");
+            });
+        }
+
+        // Helper: get Django CSRF token from cookie
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    cookie = cookie.trim();
+                    if (cookie.startsWith(name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        // Load on page open
+        loadFeedbacks();
+    </script>
+</body>
+</html>
